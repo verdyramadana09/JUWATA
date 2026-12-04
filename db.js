@@ -1,6 +1,6 @@
 // ===== ISI 2 BARIS INI (Supabase > Project Settings > API) =====
 const SUPABASE_URL = 'https://XXXXXXXX.supabase.co';
-const SUPABASE_ANON_KEY = 'ISI_ANON_PUBLIC_KEY';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9odmZmYm10ZXN4dXR0dmx1dnpuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzMjc4MjgsImV4cCI6MjExMTkwMzgyOH0.vUnMEM5ilBL0XJ_HnM-Kkobs9qRsJYSBWiV2BcXLFlM';
 // ================================================================
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 window.REMOTE_TIMES = {};

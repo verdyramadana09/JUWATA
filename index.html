@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Jadwal Harian Juwata</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -16,10 +16,10 @@
 <link rel="shortcut icon" href="data:," type="image/x-icon">
 <style>
 :root{--bg-color:#f1f5f9;--surface:#fff;--border:#e2e8f0;--text-main:#0f172a;--text-muted:#64748b;--primary:#00aef1;--danger:#ef4444;--success:#22c55e;--navy-blue:#042759;--cyan-teal:#00aef1}
-html{box-sizing:border-box;-webkit-text-size-adjust:100%;width:100%;min-height:100%}
+html{box-sizing:border-box;-webkit-text-size-adjust:100%;width:100%;min-height:100%;min-height:100dvh;background:var(--bg-color)}
 *,*::before,*::after{box-sizing:inherit}
 html,body{width:100%;min-width:0;margin:0;overflow-x:hidden}
-body{font-family:'Poppins',sans-serif;display:flex;flex-direction:row;justify-content:center;align-items:stretch;gap:20px;padding:20px;background:var(--bg-color);color:var(--text-main);min-height:100svh}
+body{font-family:'Poppins',sans-serif;display:flex;flex-direction:row;justify-content:center;align-items:stretch;gap:20px;padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));background:var(--bg-color);color:var(--text-main);min-height:100svh;min-height:100dvh}
 button,input,select,textarea{touch-action:manipulation}
 .control-panel{background:var(--surface);padding:25px;border-radius:24px;box-shadow:0 10px 25px rgba(0,0,0,.05);height:fit-content;border:1px solid var(--border);flex:0 0 380px;width:380px;min-width:0;max-height:calc(100svh - 40px);overflow-y:auto;overscroll-behavior:contain}
 h3{margin-top:0;font-size:1.3rem;font-weight:800;margin-bottom:20px;color:#0f172a}
@@ -109,7 +109,8 @@ td:last-child{border-right:none}tr:last-child td{border-bottom:none}tr:nth-child
 .exporting .editor-target{outline:none!important;background:transparent!important}
 .exporting .editor-target::after,.exporting .resize-handle,#center-guideline,.exporting .floating-controls{display:none!important}
 @media (max-width:820px){
-body{flex-direction:column;align-items:center;gap:15px;padding:12px}
+body{flex-direction:column;align-items:center;gap:15px;padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+input,select,textarea{font-size:16px!important}
 .control-panel{order:1;flex:0 0 auto;width:100%;max-width:100%;height:auto;max-height:none;overflow:visible;padding:18px;border-radius:20px}
 .preview-container{order:2;flex:0 0 auto;width:100%;max-width:600px;height:auto;aspect-ratio:1080/1920;min-height:auto;position:relative;top:auto;border-radius:20px;margin-bottom:20px}
 .form-group-flex select{flex:1.5}.form-group-flex input{flex:1;min-width:60px}
@@ -322,13 +323,9 @@ function getDragAfterElement(container, y) {
   }, {offset: Number.NEGATIVE_INFINITY}).element;
 }
 function deleteRowWithPair(type, id) {
-  const row = document.getElementById(`row-${type}-${id}`); if (!row) return;
-  const code = row.querySelector('select').value;
-  row.remove();
-  if (code && flightPairs[code]) {
-    const pair = flightPairs[code], target = type === 'd' ? 'a' : 'd';
-    document.querySelectorAll(`.inp-${target}-code`).forEach(s => { if (s.value === pair) { const pr = s.closest('.form-group-flex'); if (pr) pr.remove(); } });
-  }
+  // Hapus hanya baris yang diklik; pasangannya tidak ikut terhapus
+  const row = document.getElementById(`row-${type}-${id}`);
+  if (row) row.remove();
   renderPreview();
 }
 
@@ -377,67 +374,87 @@ function processWhatsAppChat() {
   if (!text.trim()) { alert('Masukkan input chat terlebih dahulu.'); return; }
   const defaultPairTimes = window.REMOTE_TIMES || {};   // jam default dari database
   let departures = [], arrivals = [];
+  const cancelled = new Set();   // kode penerbangan yang cancel -> tidak dimasukkan
   const lines = text.split('\n');
   let isCancelSection = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim(), upperLine = line.toUpperCase();
     if (!line) continue;
-    if (upperLine.includes('FLIGHT CANCEL') || upperLine.includes('CANCEL FLIGHT') || upperLine.includes('*FLIGHT CANCEL*') || upperLine.startsWith('CANCEL')) { isCancelSection = true; continue; }
-    if (upperLine.includes('OPERATE') || upperLine.includes('*OPERATE*') || upperLine.includes('PAX:') || upperLine.includes('CARGO :')) { isCancelSection = false; continue; }
+    // Judul bagian cancel (termasuk salah ketik "FLIGTH CANCEL")
+    if (/FLIG(?:HT|TH)\s*CANCEL|CANCEL\s*FLIG(?:HT|TH)/.test(upperLine) || /^\W*(CANCEL|BATAL)\b/.test(upperLine)) { isCancelSection = true; continue; }
+    // Judul bagian lain: mengakhiri bagian cancel
+    if (/OPERATE|FLIG(?:HT|TH)\s*RON|PAX:|CARGO :|^DEMIKIAN|^REGARD/.test(upperLine)) { isCancelSection = false; continue; }
 
-    if (upperLine.includes('SQS') || upperLine.includes('SI ')) {
+    if (/\b(SQS|SI)\s*\d{3,4}/i.test(line)) {
       if (upperLine.includes('CARGO')) continue;
-      const match = line.match(/(SQS|SI)\s*(\d{3,4})/i);
-      if (match) {
-        const flightCode = match[1].toUpperCase() + ' ' + match[2];
-        let tm = line.match(/(?:ETD|ETA)\s*(\d{2}[:.]\d{2})/i);
-        if (!tm) tm = line.match(/(\d{2}[:.]\d{2})/);
-        const timeStr = tm ? tm[1].replace('.', ':') + ' WITA' : '';
-        const finalTime = isCancelSection ? 'BATAL' : timeStr;
-        let isDepart = upperLine.includes('ETD'), isArrival = upperLine.includes('ETA');
-        if (!isDepart && !isArrival) isDepart = upperLine.startsWith('TRK-');
-        (isDepart ? departures : arrivals).push({code: flightCode, time: finalTime});
-      }
+      const match = line.match(/\b(SQS|SI)\s*(\d{3,4})/i);
+      const flightCode = match[1].toUpperCase() + ' ' + match[2];
+      if (isCancelSection || /CANCEL|BATAL/.test(upperLine)) { cancelled.add(flightCode); continue; }
+      let tm = line.match(/(?:ETD|ETA)\s*(\d{2}[:.]\d{2})/i);
+      if (!tm) tm = line.match(/(\d{2}[:.]\d{2})/);
+      const timeStr = tm ? tm[1].replace('.', ':') + ' WITA' : '';
+      let isDepart = upperLine.includes('ETD'), isArrival = upperLine.includes('ETA');
+      if (!isDepart && !isArrival) isDepart = upperLine.startsWith('TRK-');
+      (isDepart ? departures : arrivals).push({code: flightCode, time: timeStr});
       continue;
     }
 
-    const flightRegex = /(JT|IU|ID|QG|QZ)\s*(\d{3,4})(?:\/(\d{3,4}))?/i;
+    const flightRegex = /\b(JT|IU|ID|QG|QZ)\s*(\d{3,4})(?:\/(\d{3,4}))?/i;
     if (flightRegex.test(line)) {
       const match = line.match(flightRegex);
       const baseCode = match[1].toUpperCase() + ' ' + match[2];
       const altCode = match[3] ? match[1].toUpperCase() + ' ' + match[3] : null;
+      const isCancel = isCancelSection || /CANCEL|BATAL/.test(upperLine);
       if (baseCode === 'QG 400' || baseCode === 'QG 401') {
+        if (isCancel) { cancelled.add('QG 400'); cancelled.add('QG 401'); continue; }
         const tb = text.toUpperCase();
         const sta = tb.match(/STA\s*TRK\s*(\d{2}[:.]\d{2})/), std = tb.match(/STD\s*TRK\s*(\d{2}[:.]\d{2})/);
         const at = sta ? sta[1].replace('.', ':') + ' WITA' : '10:30 WITA', dt = std ? std[1].replace('.', ':') + ' WITA' : '11:00 WITA';
-        arrivals.push({code: 'QG 400', time: isCancelSection ? 'BATAL' : at});
-        departures.push({code: 'QG 401', time: isCancelSection ? 'BATAL' : dt});
+        arrivals.push({code: 'QG 400', time: at});
+        departures.push({code: 'QG 401', time: dt});
         continue;
       }
+      if (isCancel) { cancelled.add(baseCode); if (altCode) cancelled.add(altCode); continue; }
       const tm = line.match(/(\d{2}[:.]\d{2})/);
       const timeStr = tm ? tm[1].replace('.', ':') + ' WITA' : (defaultPairTimes[baseCode] || '');
-      const finalTime = isCancelSection ? 'BATAL' : timeStr;
       let isDepart = true;
       if (upperLine.includes('SUB - TRK') || upperLine.includes('BPN - TRK') || upperLine.includes('CGK - TRK') || upperLine.startsWith('BPN-TRK') || upperLine.startsWith('SURABAYA')) isDepart = false;
-      if (isDepart) { departures.push({code: baseCode, time: finalTime}); if (altCode) departures.push({code: altCode, time: finalTime}); }
-      else { arrivals.push({code: baseCode, time: finalTime}); if (altCode) arrivals.push({code: altCode, time: finalTime}); }
+      if (isDepart) { departures.push({code: baseCode, time: timeStr}); if (altCode) departures.push({code: altCode, time: timeStr}); }
+      else { arrivals.push({code: baseCode, time: timeStr}); if (altCode) arrivals.push({code: altCode, time: timeStr}); }
       if (flightPairs[baseCode]) {
         const pc = flightPairs[baseCode], pt = defaultPairTimes[pc] || '';
-        if (isDepart) arrivals.push({code: pc, time: pt}); else departures.push({code: pc, time: pt});
+        (isDepart ? arrivals : departures).push({code: pc, time: pt, auto: true});
       }
     }
   }
+
+  // Buang yang cancel (cancel bisa muncul setelah penerbangannya disebut), data chat menang atas pasangan otomatis
+  const clean = list => {
+    const m = new Map();
+    list.forEach(f => {
+      if (cancelled.has(f.code)) return;
+      const old = m.get(f.code);
+      if (!old || (old.auto && !f.auto)) m.set(f.code, f);
+    });
+    return [...m.values()];
+  };
+  departures = clean(departures);
+  arrivals = clean(arrivals);
+
+  // Baris lama di form yang ternyata cancel ikut dibuang
+  ['depart-inputs-container', 'arrival-inputs-container'].forEach(id =>
+    document.querySelectorAll(`#${id} .form-group-flex`).forEach(row => {
+      if (cancelled.has(row.querySelector('select').value)) row.remove();
+    }));
+
   const existingDep = Array.from(document.querySelectorAll('#depart-inputs-container select')).map(e => e.value);
   const existingArr = Array.from(document.querySelectorAll('#arrival-inputs-container select')).map(e => e.value);
-  departures = departures.filter((v, i, a) => a.findIndex(t => t.code === v.code) === i);
-  arrivals = arrivals.filter((v, i, a) => a.findIndex(t => t.code === v.code) === i);
-
   const apply = (list, existing, containerId, addFn) => list.forEach(d => {
     if (!existing.includes(d.code)) { addFn(d.code, d.time, true); existing.push(d.code); }
     else document.querySelectorAll(`#${containerId} .form-group-flex`).forEach(row => {
       if (row.querySelector('select').value === d.code) {
         const inp = row.querySelector('input[type="text"]');
-        if (d.time === 'BATAL' || inp.value === '' || d.time !== '') inp.value = d.time;
+        if (inp.value === '' || (!d.auto && d.time !== '')) inp.value = d.time;
       }
     });
   });

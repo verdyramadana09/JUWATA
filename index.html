@@ -639,7 +639,9 @@ async function loadFromFids() {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     if (data.error) throw new Error(data.error);
-    const dep = parseFidsRows(data.dep), arr = parseFidsRows(data.arr);
+    // Fungsi Supabase mengirim daftar sehari penuh (array); format lama (HTML) tetap didukung
+    const dep = Array.isArray(data.dep) ? data.dep : parseFidsRows(data.dep);
+    const arr = Array.isArray(data.arr) ? data.arr : parseFidsRows(data.arr);
     if (!dep.length && !arr.length) { st.textContent = `Tidak ada penerbangan yang terbaca dari FIDS (data diterima: ${(data.dep || '').length + (data.arr || '').length} karakter). Data di form tidak diubah.`; return; }
     const missing = [];
     syncFidsRows(dep, 'depart-inputs-container', addDepartRow, missing);
@@ -648,7 +650,9 @@ async function loadFromFids() {
     sortFormRowsByTime('arrival-inputs-container');
     renderPreview();
     const jam = new Date().toLocaleTimeString('id-ID', {hour: '2-digit', minute: '2-digit'});
-    st.textContent = `FIDS ${jam}: ${dep.length} keberangkatan, ${arr.length} kedatangan.` +
+    st.textContent = `FIDS ${jam}: ${dep.length} keberangkatan, ${arr.length} kedatangan` +
+      (data.source === 'database' ? ' (semua hari ini, termasuk yang sudah berangkat).' : '.') +
+      (data.warning ? ' ' + data.warning + '.' : '') +
       (missing.length ? ` Belum ada di database maskapai: ${missing.join(', ')}.` : '') +
       ' Yang cancel masih perlu dari chat maskapai.';
   } catch (err) {

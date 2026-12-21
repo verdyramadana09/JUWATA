@@ -554,14 +554,16 @@ function parseFidsRows(html) {
     if (tr.querySelector('tr')) return;   // lewati baris pembungkus tabel bersarang
     const cells = [...tr.children].filter(c => /^T[DH]$/.test(c.tagName)).map(c => c.textContent.replace(/\s+/g, ' ').trim());
     if (cells.length < 3) return;
-    const m = cells[0].match(/\b(JT|IU|ID|QG|QZ|SI|SQS)\s*-?\s*(\d{2,4})\b/i);
-    const t = cells[1].match(/(\d{1,2})[:.](\d{2})/);
-    if (!m || !t) return;   // baris judul / kosong
-    const status = (cells[3] || '').toUpperCase();
+    // Kolom bisa berupa: logo | nomor | jam | kota | status, jadi dibaca dari teks seluruh baris
+    const text = cells.join(' | ');
+    const m = text.match(/\b(JT|IU|ID|QG|QZ|SI|SQS)\s*-?\s*(\d{2,4})\b/i);
+    if (!m) return;   // baris judul / kosong
+    const t = text.slice(m.index + m[0].length).match(/(\d{1,2})[:.](\d{2})/);
+    if (!t) return;
     out.push({
       code: m[1].toUpperCase() + ' ' + m[2],
       time: t[1].padStart(2, '0') + ':' + t[2] + ' WITA',
-      batal: /BATAL|CANCEL/.test(status)
+      batal: /BATAL|CANCEL/i.test(text)
     });
   });
   return out;
@@ -598,7 +600,7 @@ async function loadFromFids() {
     const data = await res.json();
     if (data.error) throw new Error(data.error);
     const dep = parseFidsRows(data.dep), arr = parseFidsRows(data.arr);
-    if (!dep.length && !arr.length) { st.textContent = 'Tidak ada penerbangan yang terbaca dari FIDS. Data di form tidak diubah.'; return; }
+    if (!dep.length && !arr.length) { st.textContent = `Tidak ada penerbangan yang terbaca dari FIDS (data diterima: ${(data.dep || '').length + (data.arr || '').length} karakter). Data di form tidak diubah.`; return; }
     const missing = [];
     syncFidsRows(dep, 'depart-inputs-container', addDepartRow, missing);
     syncFidsRows(arr, 'arrival-inputs-container', addArrivalRow, missing);

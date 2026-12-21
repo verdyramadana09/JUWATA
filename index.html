@@ -545,7 +545,7 @@ async function downloadStory() {
 
 /* ---------- AMBIL DATA DARI FIDS BANDARA ---------- */
 /* Isi dengan alamat Edge Function Supabase, contoh: https://abcdxyz.supabase.co/functions/v1/fids */
-const FIDS_PROXY_URL = '';
+const FIDS_PROXY_URL = 'https://ohvffbmtesxuttvluvzn.supabase.co/functions/v1/fids-edge-function';
 
 function parseFidsRows(html) {
   const doc = new DOMParser().parseFromString(html || '', 'text/html');

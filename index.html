@@ -131,6 +131,8 @@ input,select,textarea{font-size:16px!important}
 <textarea id="whatsapp-input" rows="6" placeholder="Paste log Whatsapp di sini..."></textarea>
 </div>
 <button type="button" class="btn-process" onclick="processWhatsAppChat()">Proses Data Chat</button>
+<button type="button" class="btn-process" id="btn-fids" style="background:linear-gradient(135deg,#042759,#1d6fb5);margin-top:-5px" onclick="loadFromFids()">Ambil dari FIDS Bandara</button>
+<div id="fids-status" style="font-size:.75rem;font-weight:600;color:var(--text-muted);margin:-8px 0 15px;line-height:1.4"></div>
 <div class="form-group" style="margin-bottom:20px"><label>Latar (Gambar & Kustom)</label><select id="bg-selector" onchange="renderPreview()"></select></div>
 <div class="form-group" style="margin-bottom:20px"><label>Teks Tanggal (Edit Bebas)</label><input type="text" id="input-date" onkeyup="renderPreview()"></div>
 <button type="button" class="btn-clear" onclick="clearAllData()">Hapus Semua</button>
@@ -539,6 +541,80 @@ async function downloadStory() {
     }, 'image/png');
   } catch (error) { alert('Gagal membuat gambar. Silakan coba lagi.'); console.error(error); }
   finally { setTimeout(() => { container.style.transform = oldTransform; document.body.classList.remove('exporting'); updatePreviewScale(); }, 500); }
+}
+
+/* ---------- AMBIL DATA DARI FIDS BANDARA ---------- */
+/* Isi dengan alamat Edge Function Supabase, contoh: https://abcdxyz.supabase.co/functions/v1/fids */
+const FIDS_PROXY_URL = '';
+
+function parseFidsRows(html) {
+  const doc = new DOMParser().parseFromString(html || '', 'text/html');
+  const out = [];
+  doc.querySelectorAll('tr').forEach(tr => {
+    if (tr.querySelector('tr')) return;   // lewati baris pembungkus tabel bersarang
+    const cells = [...tr.children].filter(c => /^T[DH]$/.test(c.tagName)).map(c => c.textContent.replace(/\s+/g, ' ').trim());
+    if (cells.length < 3) return;
+    const m = cells[0].match(/\b(JT|IU|ID|QG|QZ|SI|SQS)\s*-?\s*(\d{2,4})\b/i);
+    const t = cells[1].match(/(\d{1,2})[:.](\d{2})/);
+    if (!m || !t) return;   // baris judul / kosong
+    const status = (cells[3] || '').toUpperCase();
+    out.push({
+      code: m[1].toUpperCase() + ' ' + m[2],
+      time: t[1].padStart(2, '0') + ':' + t[2] + ' WITA',
+      batal: /BATAL|CANCEL/.test(status)
+    });
+  });
+  return out;
+}
+
+function syncFidsRows(list, containerId, addFn, missing) {
+  const seen = new Set(list.map(f => f.code));
+  const rows = () => [...document.querySelectorAll(`#${containerId} .form-group-flex`)];
+  // Baris lama yang sudah tidak ada di FIDS dibuang, kecuali yang BATAL (dari chat) atau input manual
+  rows().forEach(r => {
+    const code = r.querySelector('select').value;
+    const val = r.querySelector('input[type="text"]').value.toUpperCase();
+    if (code && code !== '__MANUAL__' && !seen.has(code) && !val.includes('BATAL')) r.remove();
+  });
+  list.forEach(f => {
+    if (!dbFlight[f.code]) { if (!missing.includes(f.code)) missing.push(f.code); return; }
+    const time = f.batal ? 'BATAL' : f.time;
+    const row = rows().find(r => r.querySelector('select').value === f.code);
+    if (!row) { addFn(f.code, time, true); return; }
+    const inp = row.querySelector('input[type="text"]');
+    inp.value = time;
+    inp.classList.toggle('highlight-batal', time === 'BATAL');
+  });
+}
+
+async function loadFromFids() {
+  const btn = document.getElementById('btn-fids'), st = document.getElementById('fids-status');
+  if (!FIDS_PROXY_URL) { st.textContent = 'Alamat FIDS belum diisi di kode (FIDS_PROXY_URL).'; return; }
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Mengambil data FIDS...'; st.textContent = '';
+  try {
+    const res = await fetch(FIDS_PROXY_URL, {cache: 'no-store'});
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    const dep = parseFidsRows(data.dep), arr = parseFidsRows(data.arr);
+    if (!dep.length && !arr.length) { st.textContent = 'Tidak ada penerbangan yang terbaca dari FIDS. Data di form tidak diubah.'; return; }
+    const missing = [];
+    syncFidsRows(dep, 'depart-inputs-container', addDepartRow, missing);
+    syncFidsRows(arr, 'arrival-inputs-container', addArrivalRow, missing);
+    sortFormRowsByTime('depart-inputs-container');
+    sortFormRowsByTime('arrival-inputs-container');
+    renderPreview();
+    const jam = new Date().toLocaleTimeString('id-ID', {hour: '2-digit', minute: '2-digit'});
+    st.textContent = `FIDS ${jam}: ${dep.length} keberangkatan, ${arr.length} kedatangan.` +
+      (missing.length ? ` Belum ada di database maskapai: ${missing.join(', ')}.` : '') +
+      ' Yang cancel masih perlu dari chat maskapai.';
+  } catch (err) {
+    console.error(err);
+    st.textContent = 'Gagal mengambil FIDS: ' + err.message;
+  } finally {
+    btn.disabled = false; btn.textContent = label;
+  }
 }
 
 /* ---------- EDITOR GESER / ZOOM ---------- */

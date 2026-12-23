@@ -584,18 +584,12 @@ async function downloadStory() {
 }
 
 /* ---------- AMBIL DATA DARI FIDS BANDARA ---------- */
-/* Alamat Edge Function Supabase */
 const FIDS_PROXY_URL = 'https://ohvffbmtesxuttvluvzn.supabase.co/functions/v1/fids-edge-function';
 
-// Daftar tambahan kota -> kode, dipakai kalau kotanya belum ada di database. Tambah sendiri kalau perlu.
+// Kota -> kode, dipakai kalau kotanya belum ada di database. Tambah sendiri kalau perlu.
 const FIDS_CITY_CODES = {
-  'MAKASSAR': 'UPG',
-  'BALIKPAPAN': 'BPN',
-  'JAKARTA': 'CGK',
-  'SURABAYA': 'SUB',
-  'NUNUKAN': 'NNX',
-  'BERAU': 'BEJ',
-  'SAMARINDA': 'AAP'
+  'MAKASSAR': 'UPG', 'BALIKPAPAN': 'BPN', 'JAKARTA': 'CGK', 'SURABAYA': 'SUB',
+  'NUNUKAN': 'NNX', 'BERAU': 'BEJ', 'SAMARINDA': 'AAP'
 };
 
 // Menyamakan nama kunci dari database: "Logo"/"Tujuan" dianggap "logo"/"tujuan"
@@ -606,7 +600,6 @@ function normalizeDbFlight() {
     if (d.tujuan === undefined && d.Tujuan !== undefined) d.tujuan = d.Tujuan;
   });
 }
-// Fungsi lain yang membaca dbFlight ikut dinormalkan dulu
 ['buildOptions', 'buildExistingLogoOptions', 'getFlightRowData'].forEach(n => {
   const orig = window[n];
   if (typeof orig !== 'function') return;
@@ -617,7 +610,7 @@ function parseFidsRows(html) {
   const doc = new DOMParser().parseFromString(html || '', 'text/html');
   const out = [];
   doc.querySelectorAll('tr').forEach(tr => {
-    if (tr.querySelector('tr')) return;   // lewati baris pembungkus tabel bersarang
+    if (tr.querySelector('tr')) return;
     const cells = [...tr.children].filter(c => /^T[DH]$/.test(c.tagName)).map(c => c.textContent.replace(/\s+/g, ' ').trim());
     if (cells.length < 3) return;
     const text = cells.join(' | ');
@@ -648,7 +641,7 @@ function fidsGuessLogo(code) {
   return '';
 }
 
-// Mengubah "MAKASSAR" dari FIDS menjadi "MAKASSAR (UPG)" sesuai format database
+// "MAKASSAR" dari FIDS -> "MAKASSAR (UPG)" sesuai format database
 function fidsFormatCity(city) {
   const c = (city || '').trim().toUpperCase();
   if (!c || c.includes('(')) return c;
@@ -658,7 +651,7 @@ function fidsFormatCity(city) {
   return FIDS_CITY_CODES[c] ? `${c} (${FIDS_CITY_CODES[c]})` : c;
 }
 
-// Menambah baris "Input Manual" yang sudah terisi kode, tujuan, dan logo
+// Baris "Input Manual" yang sudah terisi kode, tujuan, dan logo
 function addFidsManualRow(addFn, containerId, f, time, logo) {
   addFn('', time, true);
   const row = [...document.querySelectorAll(`#${containerId} .form-group-flex`)].pop();
@@ -678,7 +671,7 @@ function syncFidsRows(list, containerId, addFn, missing, added) {
     const v = r.querySelector('select').value;
     return v === '__MANUAL__' ? (r.querySelector('.manual-flight-code')?.value.trim().toUpperCase() || '') : v;
   };
-  // Baris lama yang sudah tidak ada di FIDS dibuang, kecuali yang BATAL (dari chat) atau input manual buatan sendiri
+  // Baris yang tidak ada di FIDS dibuang (dianggap cancel), kecuali yang BATAL atau input manual buatan sendiri
   rows().forEach(r => {
     const isManual = r.querySelector('select').value === '__MANUAL__';
     if (isManual && r.dataset.fids !== '1') return;
@@ -691,7 +684,7 @@ function syncFidsRows(list, containerId, addFn, missing, added) {
     const row = rows().find(r => rowCode(r) === f.code);
     if (row) {
       const inp = row.querySelector('input[type="text"]');
-      // BATAL/DELAY yang sudah diisi (dari chat atau manual) tidak ditimpa jam dari FIDS
+      // BATAL/DELAY yang sudah diisi tidak ditimpa jam dari FIDS
       if (!f.batal && /BATAL|DELAY/i.test(inp.value)) return;
       inp.value = time;
       inp.classList.toggle('highlight-batal', time === 'BATAL');
@@ -708,7 +701,6 @@ function syncFidsRows(list, containerId, addFn, missing, added) {
 
 async function loadFromFids() {
   const btn = document.getElementById('btn-fids'), st = document.getElementById('fids-status');
-  if (!FIDS_PROXY_URL) { st.textContent = 'Alamat FIDS belum diisi di kode (FIDS_PROXY_URL).'; return; }
   const label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Mengambil data FIDS...'; st.textContent = '';
   try {
@@ -717,10 +709,10 @@ async function loadFromFids() {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     if (data.error) throw new Error(data.error);
-    // Fungsi Supabase mengirim daftar sehari penuh (array); format lama (HTML) tetap didukung
     const dep = Array.isArray(data.dep) ? data.dep : parseFidsRows(data.dep);
     const arr = Array.isArray(data.arr) ? data.arr : parseFidsRows(data.arr);
     if (!dep.length && !arr.length) { st.textContent = 'Tidak ada penerbangan untuk hari ini. Data di form tidak diubah.'; return; }
+    window.FIDS_TODAY = new Set([...dep, ...arr].map(f => f.code));   // acuan: penerbangan yang ada hari ini
     const missing = [], added = [];
     syncFidsRows(dep, 'depart-inputs-container', addDepartRow, missing, added);
     syncFidsRows(arr, 'arrival-inputs-container', addArrivalRow, missing, added);
@@ -742,6 +734,31 @@ async function loadFromFids() {
     btn.disabled = false; btn.textContent = label;
   }
 }
+
+// Setelah "Proses Data Chat": buang penerbangan yang tidak ada di FIDS hari ini (dianggap cancel).
+// BATAL dan input manual buatan sendiri tetap.
+function pruneNotInFids() {
+  if (!window.FIDS_TODAY) return;   // FIDS belum diambil: belum ada acuan
+  ['depart-inputs-container', 'arrival-inputs-container'].forEach(id => {
+    document.querySelectorAll(`#${id} .form-group-flex`).forEach(r => {
+      const sel = r.querySelector('select').value;
+      const code = sel === '__MANUAL__' ? (r.querySelector('.manual-flight-code')?.value.trim().toUpperCase() || '') : sel;
+      const val = r.querySelector('input[type="text"]').value.toUpperCase();
+      if (!code || val.includes('BATAL')) return;
+      if (sel === '__MANUAL__' && r.dataset.fids !== '1') return;
+      if (!window.FIDS_TODAY.has(code)) r.remove();
+    });
+  });
+  renderPreview();
+}
+(function () {
+  const orig = window.processWhatsAppChat;
+  if (typeof orig !== 'function') return;
+  window.processWhatsAppChat = function () {
+    orig.apply(this, arguments);
+    pruneNotInFids();
+  };
+})();
  
 /* ---------- EDITOR GESER / ZOOM ---------- */
 let activeTarget = null, activeHandle = null, isDragging = false, isResizing = false;

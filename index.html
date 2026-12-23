@@ -861,5 +861,92 @@ window.onload = function () {
   });
 })();
 </script>
+
+ <script>
+(function () {
+  const area = document.getElementById('preview-container');
+  const table = document.getElementById('zoomable-tables');
+  const batas = (v, min, maks) => Math.max(min, Math.min(maks, v));
+
+  const style = document.createElement('style');
+  style.textContent = `
+    #font-fab .fab-controls, #font-fab .fab-toggle{display:none!important}
+    .preview-container.edit-mode{touch-action:none}
+    #mini-bar{display:flex;gap:8px;justify-content:center}
+    #mini-bar .grup{display:flex;align-items:center;background:rgba(255,255,255,.96);border:2px solid var(--primary);border-radius:14px;padding:3px}
+    #mini-bar button{width:38px;height:36px;padding:0;background:#fff;color:var(--navy-blue);font-size:1.3rem;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+    #mini-bar button.nama{width:56px;font-size:.75rem}
+    .preview-container.scroll-mode #mini-bar .lebar{display:none}`;
+  document.head.appendChild(style);
+
+  function aturLebar(px) {
+    const maks = 1040 / getStoredTransform(table).scale;
+    table.style.width = batas(px, 600, maks) + 'px';
+  }
+
+  /* ---------- TOMBOL RINGKAS ---------- */
+  const grup = (kelas, nama) => `<div class="grup ${kelas}">
+    <button type="button" data-a="-1">&minus;</button>
+    <button type="button" class="nama" data-a="0">${nama}</button>
+    <button type="button" data-a="1">+</button></div>`;
+  const bar = document.createElement('div');
+  bar.id = 'mini-bar';
+  bar.innerHTML = grup('font', 'Font') + grup('lebar', 'Lebar');
+  document.getElementById('font-fab').appendChild(bar);
+
+  bar.addEventListener('click', e => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const a = Number(btn.dataset.a);
+    if (btn.closest('.font')) {
+      a === 0 ? updateTableContentScale(1) : stepTableScale(a * 0.05);
+    } else if (a === 0) {                 // ketuk "Lebar" = lebar pas dan ke tengah
+      aturLebar(9999);
+      table.dataset.tx = 0;
+      applyTransform(table);
+    } else {
+      aturLebar(table.offsetWidth + a * 40);
+    }
+  });
+
+  /* ---------- JEPIT DUA JARI ---------- */
+  let awal = null;
+  const jarak = t => ({
+    x: Math.abs(t[0].clientX - t[1].clientX),
+    y: Math.abs(t[0].clientY - t[1].clientY)
+  });
+  const aktif = e => isCanvasEditMode && e.touches.length === 2 && !e.target.closest('#zoomable-title');
+
+  area.addEventListener('touchstart', e => {
+    if (!aktif(e)) return;
+    const j = jarak(e.touches);
+    awal = {
+      arah: j.x > j.y ? 'x' : 'y',        // arah dikunci sejak awal jepitan
+      jarak: Math.max(40, j.x > j.y ? j.x : j.y),
+      lebar: table.offsetWidth,
+      skala: getStoredTransform(table).scale
+    };
+  }, {capture: true, passive: true});
+
+  area.addEventListener('touchmove', e => {
+    if (!awal || !aktif(e)) return;
+    e.preventDefault();
+    e.stopPropagation();                  // gantikan zoom bawaan
+    isDragging = isResizing = isDraggingBg = false;
+    const rasio = jarak(e.touches)[awal.arah] / awal.jarak;
+    if (awal.arah === 'x') {
+      aturLebar(awal.lebar * rasio);
+    } else {
+      table.dataset.scale = batas(awal.skala * rasio, 0.3, 2.5);
+      applyTransform(table);
+    }
+  }, {capture: true, passive: false});
+
+  ['touchend', 'touchcancel'].forEach(n => area.addEventListener(n, e => {
+    if (e.touches.length < 2) awal = null;
+  }, true));
+})();
+</script>
+ 
 </body>
 </html>

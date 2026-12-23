@@ -805,5 +805,62 @@ window.onload = function () {
 <!-- Supabase: semua data (jadwal, cargo, logo, background, ikon) diambil dari sini -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="db.js"></script>
+ <script>
+(function () {
+  /* ---------- 1. TAMPILAN RINGKAS DI HP ---------- */
+  const css = document.createElement('style');
+  css.textContent = `
+  #btn-menu{display:none}
+  @media (max-width:1024px) and (pointer:coarse){
+    body:not(.menu-lengkap) .control-panel > :not(h3):not(#btn-fids):not(#fids-status):not(#cargo-inputs-container):not(#cargo-presets):not(.btn-download):not(#btn-menu){display:none!important}
+    body:not(.menu-lengkap) .font-fab, body:not(.menu-lengkap) .mode-toggle-btn{display:none!important}
+    #btn-fids{padding:18px;font-size:1rem;margin-top:0!important}
+    #btn-menu{display:flex;background:transparent;color:var(--text-muted);font-size:.8rem;margin-top:8px}
+  }`;
+  document.head.appendChild(css);
+
+  const menu = document.createElement('button');
+  menu.type = 'button';
+  menu.id = 'btn-menu';
+  menu.textContent = 'Menu lengkap';
+  menu.onclick = () => {
+    menu.textContent = document.body.classList.toggle('menu-lengkap') ? 'Sembunyikan menu' : 'Menu lengkap';
+  };
+  document.querySelector('.control-panel').appendChild(menu);
+
+  /* ---------- 2. LATAR BERGANTI BERURUTAN SETIAP HARI ---------- */
+  const select = document.getElementById('bg-selector');
+  let manual = false;          // true kalau Anda memilih latar sendiri
+  let lastDay = dayNumber();
+
+  function dayNumber() {       // bertambah 1 setiap jam 00:00 waktu perangkat
+    const n = new Date();
+    return Math.floor(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) / 86400000);
+  }
+
+  function applyDailyBg() {
+    if (manual || typeof bgUrl !== 'function') return;
+    const list = [...select.options].filter(o => o.value && !/custom|kustom|upload|__/i.test(o.value) && bgUrl(o.value));
+    if (!list.length) return;
+    select.value = list[dayNumber() % list.length].value;
+    renderPreview();
+  }
+
+  select.addEventListener('change', () => { manual = true; });
+
+  // Daftar latar diisi db.js belakangan, jadi tunggu sampai muncul
+  new MutationObserver(() => setTimeout(applyDailyBg, 0)).observe(select, {childList: true, subtree: true});
+  [0, 1500, 4000].forEach(ms => setTimeout(applyDailyBg, ms));
+
+  // Kalau aplikasi dibiarkan terbuka sampai ganti hari
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || dayNumber() === lastDay) return;
+    lastDay = dayNumber();
+    manual = false;
+    document.getElementById('input-date').value = getTodayDateIndo();
+    applyDailyBg();
+  });
+})();
+</script>
 </body>
 </html>

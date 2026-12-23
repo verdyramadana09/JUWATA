@@ -584,7 +584,7 @@ async function downloadStory() {
 }
 
 /* ---------- AMBIL DATA DARI FIDS BANDARA ---------- */
-/* Isi dengan alamat Edge Function Supabase, contoh: https://abcdxyz.supabase.co/functions/v1/fids */
+/* Alamat Edge Function Supabase */
 const FIDS_PROXY_URL = 'https://ohvffbmtesxuttvluvzn.supabase.co/functions/v1/fids-edge-function';
 
 function parseFidsRows(html) {
@@ -594,38 +594,72 @@ function parseFidsRows(html) {
     if (tr.querySelector('tr')) return;   // lewati baris pembungkus tabel bersarang
     const cells = [...tr.children].filter(c => /^T[DH]$/.test(c.tagName)).map(c => c.textContent.replace(/\s+/g, ' ').trim());
     if (cells.length < 3) return;
-    // Kolom bisa berupa: logo | nomor | jam | kota | status, jadi dibaca dari teks seluruh baris
     const text = cells.join(' | ');
     const m = text.match(/\b(JT|IU|ID|QG|QZ|SI|SQS)\s*-?\s*(\d{2,4})\b/i);
-    if (!m) return;   // baris judul / kosong
+    if (!m) return;
     const t = text.slice(m.index + m[0].length).match(/(\d{1,2})[:.](\d{2})/);
     if (!t) return;
     out.push({
       code: m[1].toUpperCase() + ' ' + m[2],
       time: t[1].padStart(2, '0') + ':' + t[2] + ' WITA',
-      batal: /BATAL|CANCEL/i.test(text)
+      batal: /BATAL|CANCEL/i.test(text),
+      city: ''
     });
   });
   return out;
 }
 
-function syncFidsRows(list, containerId, addFn, missing) {
+// Menebak logo dari maskapai yang sama di database (SI dan SQS dianggap satu maskapai)
+function fidsGuessLogo(code) {
+  const p = code.split(' ')[0];
+  const group = (p === 'SI' || p === 'SQS') ? ['SI', 'SQS'] : [p];
+  const k = Object.keys(dbFlight).find(c => group.includes(c.split(' ')[0]));
+  return k ? dbFlight[k].logo : '';
+}
+
+// Menambah baris "Input Manual" yang sudah terisi kode, tujuan, dan logo
+function addFidsManualRow(addFn, containerId, f, time, logo) {
+  addFn('', time, true);
+  const row = [...document.querySelectorAll(`#${containerId} .form-group-flex`)].pop();
+  const [, type, id] = row.id.split('-');
+  row.querySelector('select').value = '__MANUAL__';
+  toggleManualFlightFields(type, id);
+  row.querySelector('.manual-flight-code').value = f.code;
+  row.querySelector('.manual-flight-tujuan').value = (f.city || '').toUpperCase();
+  row.querySelector('.manual-flight-logo').value = logo;
+  row.dataset.fids = '1';   // penanda: baris ini berasal dari FIDS
+}
+
+function syncFidsRows(list, containerId, addFn, missing, added) {
   const seen = new Set(list.map(f => f.code));
   const rows = () => [...document.querySelectorAll(`#${containerId} .form-group-flex`)];
-  // Baris lama yang sudah tidak ada di FIDS dibuang, kecuali yang BATAL (dari chat) atau input manual
+  const rowCode = r => {
+    const v = r.querySelector('select').value;
+    return v === '__MANUAL__' ? (r.querySelector('.manual-flight-code')?.value.trim().toUpperCase() || '') : v;
+  };
+  // Baris lama yang sudah tidak ada di FIDS dibuang, kecuali yang BATAL (dari chat) atau input manual buatan sendiri
   rows().forEach(r => {
-    const code = r.querySelector('select').value;
+    const isManual = r.querySelector('select').value === '__MANUAL__';
+    if (isManual && r.dataset.fids !== '1') return;
+    const code = rowCode(r);
     const val = r.querySelector('input[type="text"]').value.toUpperCase();
-    if (code && code !== '__MANUAL__' && !seen.has(code) && !val.includes('BATAL')) r.remove();
+    if (code && !seen.has(code) && !val.includes('BATAL')) r.remove();
   });
   list.forEach(f => {
-    if (!dbFlight[f.code]) { if (!missing.includes(f.code)) missing.push(f.code); return; }
     const time = f.batal ? 'BATAL' : f.time;
-    const row = rows().find(r => r.querySelector('select').value === f.code);
-    if (!row) { addFn(f.code, time, true); return; }
-    const inp = row.querySelector('input[type="text"]');
-    inp.value = time;
-    inp.classList.toggle('highlight-batal', time === 'BATAL');
+    const row = rows().find(r => rowCode(r) === f.code);
+    if (row) {
+      const inp = row.querySelector('input[type="text"]');
+      inp.value = time;
+      inp.classList.toggle('highlight-batal', time === 'BATAL');
+      return;
+    }
+    if (dbFlight[f.code]) { addFn(f.code, time, true); return; }
+    // Kode belum terdaftar: masuk sebagai input manual kalau tujuan dan logonya bisa ditentukan
+    const logo = fidsGuessLogo(f.code);
+    if (!logo || !f.city) { if (!missing.includes(f.code)) missing.push(f.code); return; }
+    addFidsManualRow(addFn, containerId, f, time, logo);
+    added.push(f.code);
   });
 }
 
@@ -642,10 +676,10 @@ async function loadFromFids() {
     // Fungsi Supabase mengirim daftar sehari penuh (array); format lama (HTML) tetap didukung
     const dep = Array.isArray(data.dep) ? data.dep : parseFidsRows(data.dep);
     const arr = Array.isArray(data.arr) ? data.arr : parseFidsRows(data.arr);
-    if (!dep.length && !arr.length) { st.textContent = `Tidak ada penerbangan yang terbaca dari FIDS (data diterima: ${(data.dep || '').length + (data.arr || '').length} karakter). Data di form tidak diubah.`; return; }
-    const missing = [];
-    syncFidsRows(dep, 'depart-inputs-container', addDepartRow, missing);
-    syncFidsRows(arr, 'arrival-inputs-container', addArrivalRow, missing);
+    if (!dep.length && !arr.length) { st.textContent = 'Tidak ada penerbangan yang terbaca dari FIDS. Data di form tidak diubah.'; return; }
+    const missing = [], added = [];
+    syncFidsRows(dep, 'depart-inputs-container', addDepartRow, missing, added);
+    syncFidsRows(arr, 'arrival-inputs-container', addArrivalRow, missing, added);
     sortFormRowsByTime('depart-inputs-container');
     sortFormRowsByTime('arrival-inputs-container');
     renderPreview();
@@ -653,7 +687,8 @@ async function loadFromFids() {
     st.textContent = `FIDS ${jam}: ${dep.length} keberangkatan, ${arr.length} kedatangan` +
       (data.source === 'database' ? ' (semua hari ini, termasuk yang sudah berangkat).' : '.') +
       (data.warning ? ' ' + data.warning + '.' : '') +
-      (missing.length ? ` Belum ada di database maskapai: ${missing.join(', ')}.` : '') +
+      (added.length ? ` Ditambahkan otomatis (belum terdaftar): ${added.join(', ')}.` : '') +
+      (missing.length ? ` Belum ada logo/tujuan, tidak bisa dimasukkan: ${missing.join(', ')}.` : '') +
       ' Yang cancel masih perlu dari chat maskapai.';
   } catch (err) {
     console.error(err);

@@ -688,7 +688,7 @@ async function loadFromFids() {
     st.textContent = `FIDS ${jam}: ${dep.length} keberangkatan, ${arr.length} kedatangan` +
       (data.date ? ` (tanggal ${data.date})` : '') + '.' +
       (data.source !== 'database' ? ' PERHATIAN: ini hanya yang tampil di layar FIDS sekarang, bukan sehari penuh.' : '') +
-      (data.removed && data.removed.length ? ` Tidak tampil di FIDS (dianggap batal): ${data.removed.join(', ')}.` : '') +
+      (data.removed && data.removed.length ? ` Tidak tampil di FIDS (tidak ditampilkan): ${data.removed.join(', ')}.` : '') +
       (added.length ? ` Belum terdaftar, dimasukkan otomatis: ${added.join(', ')}.` : '') +
       (missing.length ? ` Tidak bisa dimasukkan (logo/tujuan belum ada): ${missing.join(', ')}.` : '');
   } catch (err) {

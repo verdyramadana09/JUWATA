@@ -587,6 +587,32 @@ async function downloadStory() {
 /* Alamat Edge Function Supabase */
 const FIDS_PROXY_URL = 'https://ohvffbmtesxuttvluvzn.supabase.co/functions/v1/fids-edge-function';
 
+// Daftar tambahan kota -> kode, dipakai kalau kotanya belum ada di database. Tambah sendiri kalau perlu.
+const FIDS_CITY_CODES = {
+  'MAKASSAR': 'UPG',
+  'BALIKPAPAN': 'BPN',
+  'JAKARTA': 'CGK',
+  'SURABAYA': 'SUB',
+  'NUNUKAN': 'NNX',
+  'BERAU': 'BEJ',
+  'SAMARINDA': 'AAP'
+};
+
+// Menyamakan nama kunci dari database: "Logo"/"Tujuan" dianggap "logo"/"tujuan"
+function normalizeDbFlight() {
+  Object.values(dbFlight).forEach(d => {
+    if (!d) return;
+    if (d.logo === undefined && d.Logo !== undefined) d.logo = d.Logo;
+    if (d.tujuan === undefined && d.Tujuan !== undefined) d.tujuan = d.Tujuan;
+  });
+}
+// Fungsi lain yang membaca dbFlight ikut dinormalkan dulu
+['buildOptions', 'buildExistingLogoOptions', 'getFlightRowData'].forEach(n => {
+  const orig = window[n];
+  if (typeof orig !== 'function') return;
+  window[n] = function () { normalizeDbFlight(); return orig.apply(this, arguments); };
+});
+
 function parseFidsRows(html) {
   const doc = new DOMParser().parseFromString(html || '', 'text/html');
   const out = [];
@@ -609,12 +635,27 @@ function parseFidsRows(html) {
   return out;
 }
 
-// Menebak logo dari maskapai yang sama di database (SI dan SQS dianggap satu maskapai)
+// Menebak logo dari maskapai yang sama (SI dan SQS satu maskapai); data tanpa logo dilewati
 function fidsGuessLogo(code) {
+  normalizeDbFlight();
   const p = code.split(' ')[0];
   const group = (p === 'SI' || p === 'SQS') ? ['SI', 'SQS'] : [p];
-  const k = Object.keys(dbFlight).find(c => group.includes(c.split(' ')[0]));
-  return k ? dbFlight[k].logo : '';
+  for (const c of Object.keys(dbFlight)) {
+    if (!group.includes(c.split(' ')[0])) continue;
+    const l = dbFlight[c].logo || dbFlight[c].Logo;
+    if (l) return l;
+  }
+  return '';
+}
+
+// Mengubah "MAKASSAR" dari FIDS menjadi "MAKASSAR (UPG)" sesuai format database
+function fidsFormatCity(city) {
+  const c = (city || '').trim().toUpperCase();
+  if (!c || c.includes('(')) return c;
+  const fromDb = Object.values(dbFlight).map(d => String(d.tujuan || d.Tujuan || '').toUpperCase())
+    .find(t => t.startsWith(c + ' ('));
+  if (fromDb) return fromDb;
+  return FIDS_CITY_CODES[c] ? `${c} (${FIDS_CITY_CODES[c]})` : c;
 }
 
 // Menambah baris "Input Manual" yang sudah terisi kode, tujuan, dan logo
@@ -625,7 +666,7 @@ function addFidsManualRow(addFn, containerId, f, time, logo) {
   row.querySelector('select').value = '__MANUAL__';
   toggleManualFlightFields(type, id);
   row.querySelector('.manual-flight-code').value = f.code;
-  row.querySelector('.manual-flight-tujuan').value = (f.city || '').toUpperCase();
+  row.querySelector('.manual-flight-tujuan').value = fidsFormatCity(f.city);
   row.querySelector('.manual-flight-logo').value = logo;
   row.dataset.fids = '1';   // penanda: baris ini berasal dari FIDS
 }
@@ -650,6 +691,8 @@ function syncFidsRows(list, containerId, addFn, missing, added) {
     const row = rows().find(r => rowCode(r) === f.code);
     if (row) {
       const inp = row.querySelector('input[type="text"]');
+      // BATAL/DELAY yang sudah diisi (dari chat atau manual) tidak ditimpa jam dari FIDS
+      if (!f.batal && /BATAL|DELAY/i.test(inp.value)) return;
       inp.value = time;
       inp.classList.toggle('highlight-batal', time === 'BATAL');
       return;
@@ -669,14 +712,15 @@ async function loadFromFids() {
   const label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Mengambil data FIDS...'; st.textContent = '';
   try {
-    const res = await fetch(FIDS_PROXY_URL, {cache: 'no-store'});
+    normalizeDbFlight();
+    const res = await fetch(FIDS_PROXY_URL, {cache: 'no-store', signal: AbortSignal.timeout(25000)});
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     if (data.error) throw new Error(data.error);
     // Fungsi Supabase mengirim daftar sehari penuh (array); format lama (HTML) tetap didukung
     const dep = Array.isArray(data.dep) ? data.dep : parseFidsRows(data.dep);
     const arr = Array.isArray(data.arr) ? data.arr : parseFidsRows(data.arr);
-    if (!dep.length && !arr.length) { st.textContent = 'Tidak ada penerbangan yang terbaca dari FIDS. Data di form tidak diubah.'; return; }
+    if (!dep.length && !arr.length) { st.textContent = 'Tidak ada penerbangan untuk hari ini. Data di form tidak diubah.'; return; }
     const missing = [], added = [];
     syncFidsRows(dep, 'depart-inputs-container', addDepartRow, missing, added);
     syncFidsRows(arr, 'arrival-inputs-container', addArrivalRow, missing, added);
@@ -685,19 +729,20 @@ async function loadFromFids() {
     renderPreview();
     const jam = new Date().toLocaleTimeString('id-ID', {hour: '2-digit', minute: '2-digit'});
     st.textContent = `FIDS ${jam}: ${dep.length} keberangkatan, ${arr.length} kedatangan` +
-      (data.source === 'database' ? ' (semua hari ini, termasuk yang sudah berangkat).' : '.') +
+      (data.date ? ` (tanggal ${data.date})` : '') +
+      (data.source === 'database' ? ', semua hari ini termasuk yang sudah berangkat.' : '.') +
       (data.warning ? ' ' + data.warning + '.' : '') +
       (added.length ? ` Ditambahkan otomatis (belum terdaftar): ${added.join(', ')}.` : '') +
       (missing.length ? ` Belum ada logo/tujuan, tidak bisa dimasukkan: ${missing.join(', ')}.` : '') +
       ' Yang cancel masih perlu dari chat maskapai.';
   } catch (err) {
     console.error(err);
-    st.textContent = 'Gagal mengambil FIDS: ' + err.message;
+    st.textContent = err.name === 'TimeoutError' ? 'Gagal: server FIDS tidak menjawab dalam 25 detik. Coba lagi.' : 'Gagal mengambil FIDS: ' + err.message;
   } finally {
     btn.disabled = false; btn.textContent = label;
   }
 }
-
+ 
 /* ---------- EDITOR GESER / ZOOM ---------- */
 let activeTarget = null, activeHandle = null, isDragging = false, isResizing = false;
 let startX = 0, startY = 0, initialTranslateX = 0, initialTranslateY = 0, initialScale = 1, initialWidth = 990;

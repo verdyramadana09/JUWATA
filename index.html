@@ -483,16 +483,19 @@ function processWhatsAppChat() {
   sortFormRowsByTime('arrival-inputs-container');
   renderPreview();
 }
+// Urutan jam: paling pagi di atas, tanpa jam di bawah, BATAL paling bawah
+function kunciJam(t) {
+  const s = String(t || '');
+  if (/BATAL/i.test(s)) return 100000;
+  const m = s.match(/(\d{1,2})[:.]?(\d{2})/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : 10000;
+}
 function sortFormRowsByTime(containerId) {
   const container = document.getElementById(containerId);
-  const rows = Array.from(container.querySelectorAll('.form-group-flex'));
-  rows.sort((a, b) => {
-    const ta = a.querySelector('input[type="text"]').value.toUpperCase(), tb = b.querySelector('input[type="text"]').value.toUpperCase();
-    if (ta === '') return 1; if (tb === '') return -1;
-    if (ta.includes('BATAL')) return 1; if (tb.includes('BATAL')) return -1;
-    return ta.localeCompare(tb);
-  });
-  rows.forEach(r => container.appendChild(r));
+  const jam = r => kunciJam(r.querySelector('input[type="text"]').value);
+  Array.from(container.querySelectorAll('.form-group-flex'))
+    .sort((a, b) => jam(a) - jam(b))
+    .forEach(r => container.appendChild(r));
 }
 function updateTableContentScale(v) {
   v = Math.max(0.8, Math.min(2, parseFloat(v) || 1));
@@ -525,17 +528,16 @@ window.addEventListener('load', () => {
 });
 
 function renderFlightTable(containerId, areaId, bodyId) {
-  const body = document.getElementById(bodyId); body.innerHTML = '';
-  let count = 0;
-  document.querySelectorAll(`#${containerId} .form-group-flex`).forEach(row => {
-    const d = getFlightRowData(row), up = d.time.toUpperCase();
-    if (d.code && d.logo && d.tujuan) {
-      count++;
-      const timeHtml = (up.includes('BATAL') || up.includes('DELAY')) ? `<span class="highlight-batal-text">${d.time}</span>` : `<div class="time-wrapper">${clockSvg} ${d.time}</div>`;
-      body.innerHTML += `<tr><td><span class="table-cell-text">${d.code}</span></td><td><img class="td-logo" crossorigin="anonymous" src="${logoUrl(d.logo)}"></td><td><span class="table-cell-text">${d.tujuan}</span></td><td>${timeHtml}</td></tr>`;
-    }
-  });
-  document.getElementById(areaId).style.display = count ? 'block' : 'none';
+  const list = Array.from(document.querySelectorAll(`#${containerId} .form-group-flex`))
+    .map(getFlightRowData)
+    .filter(d => d.code && d.logo && d.tujuan)
+    .sort((a, b) => kunciJam(a.time) - kunciJam(b.time));
+  document.getElementById(bodyId).innerHTML = list.map(d => {
+    const up = d.time.toUpperCase();
+    const timeHtml = (up.includes('BATAL') || up.includes('DELAY')) ? `<span class="highlight-batal-text">${d.time}</span>` : `<div class="time-wrapper">${clockSvg} ${d.time}</div>`;
+    return `<tr><td><span class="table-cell-text">${d.code}</span></td><td><img class="td-logo" crossorigin="anonymous" src="${logoUrl(d.logo)}"></td><td><span class="table-cell-text">${d.tujuan}</span></td><td>${timeHtml}</td></tr>`;
+  }).join('');
+  document.getElementById(areaId).style.display = list.length ? 'block' : 'none';
 }
 function renderPreview() {
   document.getElementById('display-date').innerText = document.getElementById('input-date').value;
@@ -545,7 +547,7 @@ function renderPreview() {
   renderFlightTable('arrival-inputs-container', 'arrivals-area', 'tbody-arrival');
 
   const cargoBody = document.getElementById('tbody-cargo'); cargoBody.innerHTML = '';
-  let count = 0;
+  const cargoRows = [];
   document.querySelectorAll('.cargo-box').forEach(box => {
     const logo = box.querySelector('.inp-c-logo').value, flight = box.querySelector('.inp-c-flight').value;
     const cities = [...box.querySelectorAll('.inp-c-city')].map(i => i.value.trim().toUpperCase()).filter(Boolean);
@@ -553,12 +555,12 @@ function renderPreview() {
     const ktg = box.querySelector('.inp-c-ktg').value, bkt = box.querySelector('.inp-c-bkt').value;
     const cell = v => v.toUpperCase().includes('BATAL') ? `<span class="highlight-batal-text">${v}</span>` : (v ? `<div class="time-wrapper">${clockSvg} ${v}</div>` : '-');
     if (flight) {
-      count++;
       const logoSrc = logoUrl(logo === 'myindo' ? 'MyIndo' : 'Eca');
-      cargoBody.innerHTML += `<tr><td><span class="table-cell-text">${flight}</span></td><td><img class="td-logo" crossorigin="anonymous" src="${logoSrc}"></td><td><span class="table-cell-text">${rute}</span></td><td>${cell(ktg)}</td><td>${cell(bkt)}</td></tr>`;
+      cargoRows.push({jam: kunciJam(ktg || bkt), html: `<tr><td><span class="table-cell-text">${flight}</span></td><td><img class="td-logo" crossorigin="anonymous" src="${logoSrc}"></td><td><span class="table-cell-text">${rute}</span></td><td>${cell(ktg)}</td><td>${cell(bkt)}</td></tr>`});
     }
   });
-  document.getElementById('cargo-area').style.display = count ? 'block' : 'none';
+  cargoBody.innerHTML = cargoRows.sort((a, b) => a.jam - b.jam).map(r => r.html).join('');
+  document.getElementById('cargo-area').style.display = cargoRows.length ? 'block' : 'none';
 }
 
 async function downloadStory() {

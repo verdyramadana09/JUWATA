@@ -958,6 +958,7 @@ window.onload = function () {
 (function () {
   // Garis batas dalam ukuran gambar asli (lebar 1080, tinggi 1920). Ubah angkanya kalau mau digeser.
   const BATAS_LOGO = 135;     // judul mulai di bawah garis ini
+  const SKALA_JUDUL = 0.82;   // ukuran judul, tetap (1 = ukuran penuh)
   const BATAS_JUDUL = 420;    // judul berakhir di sini, tabel mulai
   const BATAS_TABEL = 1510;   // tabel tidak boleh lewat garis ini
   const JARAK_JUDUL = 30;     // jarak antara tanggal dan tabel Keberangkatan
@@ -989,12 +990,13 @@ window.onload = function () {
     Object.assign(judul.dataset, {scale: '1', tx: '0', ty: '0'});
     judul.style.width = '';
     const badge = judul.querySelector('.date-badge-wrapper');
-    const skalaJudul = Math.min(1, (BATAS_JUDUL - BATAS_LOGO - 8) / (badge.offsetTop + badge.offsetHeight));
-    Object.assign(judul.dataset, {scale: String(skalaJudul), ty: String(BATAS_LOGO - atas(judul))});
+    const bawahJudul = BATAS_LOGO + (badge.offsetTop + badge.offsetHeight) * SKALA_JUDUL;
+    const mulaiTabel = Math.max(BATAS_JUDUL, bawahJudul);   // tabel tidak pernah menimpa judul
+    Object.assign(judul.dataset, {scale: String(SKALA_JUDUL), ty: String(BATAS_LOGO - atas(judul))});
     applyTransform(judul);
     Object.assign(tabel.dataset, {tx: '0', ty: '0'});
-    const ruang = BATAS_TABEL - BATAS_JUDUL - JARAK_JUDUL;
-    tabel.dataset.ty = String(BATAS_JUDUL + JARAK_JUDUL - atas(tabel));
+    const ruang = BATAS_TABEL - mulaiTabel - JARAK_JUDUL;
+    tabel.dataset.ty = String(mulaiTabel + JARAK_JUDUL - atas(tabel));
     tabel.classList.remove('padat');
     if (ukur(1) > ruang) tabel.classList.add('padat');
     let rendah = 0.3, tinggi = SKALA_MAKS;

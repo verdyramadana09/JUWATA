@@ -74,7 +74,7 @@ button{padding:12px;border:none;border-radius:12px;cursor:pointer;font-weight:70
 #layer-top-logo{z-index:3;pointer-events:none}#layer-top-logo img{width:100%}
 #content-layer{position:relative;z-index:10!important;width:100%;height:100%;padding:0 45px;box-sizing:border-box;display:flex;flex-direction:column;cursor:grab}
 .edit-mode #content-layer:active{cursor:grabbing}
-#draggable-content{width:100%}.header-space{height:160px}
+#draggable-content{width:100%}.header-space{height:160px;flex-shrink:0}
 #zoomable-title{transform-origin:top center;width:100%;text-align:center;margin-bottom:25px}
 #zoomable-tables{position:relative;left:50%;transform-origin:top center;width:990px;margin:0 auto;transform:translateX(-50%);--table-font-size:22px;--table-th-font-size:20px;--table-logo-size:35px;--section-scale:1}
 .title-informasi,.title-penerbangan,.title-bandara{font-family:Poppins;font-weight:900;text-transform:uppercase;letter-spacing:1px;margin:0;padding:0}
@@ -953,5 +953,74 @@ window.onload = function () {
 })();
 </script>
  
+<script>
+/* ---------- RAPIKAN OTOMATIS: judul di bawah logo, tabel pas di ruang yang tersisa ---------- */
+(function () {
+  const BATAS_BAWAH = 1820;   // tabel tidak boleh lewat garis ini (tinggi gambar 1920)
+  const LEBAR = 990;          // lebar tabel yang terlihat di gambar
+  const SKALA_MAKS = 1.1;     // pembesaran maksimum kalau penerbangan sedikit
+  const judul = document.getElementById('zoomable-title');
+  const tabel = document.getElementById('zoomable-tables');
+  const story = document.getElementById('ig-story');
+  let geserManual = false, antre = 0;
+
+  /* baris dirapatkan kalau penerbangan banyak, supaya hurufnya tidak terlalu kecil */
+  const css = document.createElement('style');
+  css.textContent = `
+  #zoomable-tables.padat th{height:46px;padding:4px 8px}
+  #zoomable-tables.padat td{height:50px;padding:2px 8px}
+  #zoomable-tables.padat .section-wrapper{margin-bottom:18px}`;
+  document.head.appendChild(css);
+
+  const atas = el => { let y = 0; for (; el && el !== story; el = el.offsetParent) y += el.offsetTop; return y; };
+
+  function ukur(skala) {      // lebar layout dibesarkan supaya lebar yang terlihat tetap sama
+    tabel.style.width = (LEBAR / skala) + 'px';
+    return tabel.offsetHeight * skala;
+  }
+  function rapikan() {
+    if (geserManual) return;
+    Object.assign(judul.dataset, {scale: '1', tx: '0', ty: '0'});
+    judul.style.width = '';
+    applyTransform(judul);
+    Object.assign(tabel.dataset, {tx: '0', ty: '0'});
+    const ruang = BATAS_BAWAH - atas(tabel);
+    tabel.classList.remove('padat');
+    if (ukur(1) > ruang) tabel.classList.add('padat');
+    let rendah = 0.3, tinggi = SKALA_MAKS;
+    for (let i = 0; i < 12; i++) {           // cari skala terbesar yang masih muat
+      const tengah = (rendah + tinggi) / 2;
+      if (ukur(tengah) <= ruang) rendah = tengah; else tinggi = tengah;
+    }
+    ukur(rendah);
+    tabel.dataset.scale = String(rendah);
+    applyTransform(tabel);
+  }
+  const jadwalkan = () => { cancelAnimationFrame(antre); antre = requestAnimationFrame(rapikan); };
+
+  ['renderPreview', 'updateTableContentScale'].forEach(n => {
+    const asli = window[n];
+    window[n] = function () { const r = asli.apply(this, arguments); jadwalkan(); return r; };
+  });
+
+  /* Kalau Anda menggeser sendiri, rapikan otomatis berhenti sampai tombol "Rapikan" ditekan */
+  [judul, tabel].forEach(el => ['pointerdown', 'touchstart'].forEach(ev =>
+    el.addEventListener(ev, () => { if (isCanvasEditMode) geserManual = true; }, true)));
+  const bar = document.getElementById('mini-bar');
+  bar.querySelector('.lebar').addEventListener('click', () => { geserManual = true; });
+  bar.insertAdjacentHTML('beforeend', '<div class="grup"><button type="button" id="btn-rapikan" style="width:84px;font-size:.75rem">Rapikan</button></div>');
+  document.getElementById('btn-rapikan').addEventListener('click', () => {
+    geserManual = false;
+    const bg = document.getElementById('layer-dynamic-bg');
+    bg.style.backgroundPosition = ''; bg.dataset.bgY = 0;
+    rapikan();
+  });
+
+  document.fonts.ready.then(jadwalkan);
+  window.addEventListener('load', jadwalkan);
+  jadwalkan();
+})();
+</script>
+
 </body>
 </html>

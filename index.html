@@ -135,7 +135,12 @@ input,select,textarea{font-size:16px!important}
 .preview-container{width:1080px!important;height:1920px!important;transform:none!important;margin:0!important;overflow:visible!important;aspect-ratio:auto!important;max-width:none!important}
 .preview-wrapper{transform:scale(1)!important;margin:0!important}body{background:#fff;padding:0;display:block}}
 /* jam selalu satu baris supaya tinggi semua baris sama */
-.time-wrapper{white-space:nowrap;gap:6px;font-size:min(var(--table-font-size),25px)}
+.time-wrapper{white-space:nowrap;gap:6px}
+/* semua isi tabel sama besar */
+td{font-size:min(var(--table-font-size),25px)}
+.highlight-batal-text{font-size:inherit}
+/* semua logo maskapai memakai kotak yang sama */
+td .td-logo{width:min(calc(var(--table-logo-size) * 3.4),100%);height:var(--table-logo-size);object-fit:contain}
 td:has(.time-wrapper){padding-left:4px;padding-right:4px}
 </style>
 </head>
@@ -976,7 +981,7 @@ window.onload = function () {
 /* ---------- RAPIKAN OTOMATIS: judul di bawah logo, tabel pas di ruang yang tersisa ---------- */
 (function () {
   // Garis batas dalam ukuran gambar asli (lebar 1080, tinggi 1920). Ubah angkanya kalau mau digeser.
-  const BATAS_LOGO = 105;     // judul mulai di bawah garis ini
+  const BATAS_LOGO = 135;     // judul mulai di bawah garis ini
   const SKALA_JUDUL = 0.82;   // ukuran judul, tetap (1 = ukuran penuh)
   const BATAS_JUDUL = 420;    // judul berakhir di sini, tabel mulai
   const BATAS_TABEL = 1510;   // tabel tidak boleh lewat garis ini

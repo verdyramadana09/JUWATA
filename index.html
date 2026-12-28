@@ -960,6 +960,8 @@ window.onload = function () {
   const BATAS_LOGO = 105;     // judul mulai di bawah garis ini
   const BATAS_JUDUL = 350;    // judul berakhir di sini, tabel mulai
   const BATAS_TABEL = 1510;   // tabel tidak boleh lewat garis ini
+  const JARAK_JUDUL = 30;     // jarak antara tanggal dan tabel Keberangkatan
+  const JARAK_TABEL = 35;     // jarak antara Keberangkatan, Kedatangan, dan Cargo
   const LEBAR = 990;          // lebar tabel yang terlihat di gambar
   const SKALA_MAKS = 1.1;     // pembesaran maksimum kalau penerbangan sedikit
   const judul = document.getElementById('zoomable-title');
@@ -972,7 +974,7 @@ window.onload = function () {
   css.textContent = `
   #zoomable-tables.padat th{height:46px;padding:4px 8px}
   #zoomable-tables.padat td{height:50px;padding:2px 8px}
-  #zoomable-tables.padat .section-wrapper{margin-bottom:18px}`;
+  #zoomable-tables .section-wrapper{margin-bottom:${JARAK_TABEL}px}`;
   document.head.appendChild(css);
 
   const atas = el => { let y = 0; for (; el && el !== story; el = el.offsetParent) y += el.offsetTop; return y; };
@@ -990,8 +992,8 @@ window.onload = function () {
     Object.assign(judul.dataset, {scale: String(skalaJudul), ty: String(BATAS_LOGO - atas(judul))});
     applyTransform(judul);
     Object.assign(tabel.dataset, {tx: '0', ty: '0'});
-    const ruang = BATAS_TABEL - BATAS_JUDUL;
-    tabel.dataset.ty = String(BATAS_JUDUL - atas(tabel));
+    const ruang = BATAS_TABEL - BATAS_JUDUL - JARAK_JUDUL;
+    tabel.dataset.ty = String(BATAS_JUDUL + JARAK_JUDUL - atas(tabel));
     tabel.classList.remove('padat');
     if (ukur(1) > ruang) tabel.classList.add('padat');
     let rendah = 0.3, tinggi = SKALA_MAKS;

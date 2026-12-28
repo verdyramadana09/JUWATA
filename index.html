@@ -981,6 +981,7 @@ window.onload = function () {
 
   function ukur(skala) {      // lebar layout dibesarkan supaya lebar yang terlihat tetap sama
     tabel.style.width = (LEBAR / skala) + 'px';
+    tabel.style.marginLeft = '0';   // tetap di tengah walau lebar layout di bawah 990
     return tabel.offsetHeight * skala;
   }
   function rapikan() {

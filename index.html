@@ -83,7 +83,7 @@ button{padding:12px;border:none;border-radius:12px;cursor:pointer;font-weight:70
 .title-bandara{color:var(--navy-blue);font-size:48px;line-height:1.25;text-align:center;margin:0 0 15px}
 .title-bandara span{display:block;white-space:nowrap;line-height:1.25}
 .date-badge-wrapper{filter:drop-shadow(0 10px 15px rgba(0,174,241,.25));margin-bottom:35px;display:inline-block}
-.date-badge{background:var(--cyan-teal);color:#fff;font-size:30px;padding:10px 100px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;transform:skewX(15deg)}
+.date-badge{background:var(--cyan-teal);color:#fff;font-size:35px;padding:10px 100px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;transform:skewX(15deg)}
 .date-badge-content{transform:skewX(-15deg);display:flex;align-items:center;gap:15px}
 .section-wrapper{position:relative;margin-bottom:40px}
 .section-header-row{display:flex;align-items:flex-end;gap:15px;margin:0 15px -5px 15px;position:relative}
@@ -141,14 +141,10 @@ td{font-size:min(var(--table-font-size),25px)}
 .highlight-batal-text{font-size:inherit}
 /* semua logo maskapai memakai kotak yang sama */
 td .td-logo{width:min(calc(var(--table-logo-size) * 3.4),120px,100%);height:min(var(--table-logo-size),35px);object-fit:contain}
-/* judul bagian dan ikon pesawat sebanding dengan huruf tabel, tidak ikut tombol Font */
-.title-box span{font-size:25px}
-.title-box{height:60px}
-.icon-box{width:72px;height:80px;margin-bottom:-20px;padding-bottom:20px}
-.icon-box svg{width:36px;height:36px}
-.arrows-pattern svg{width:24px;height:24px}
+/* judul bagian dan ikon pesawat: bentuk asli, ukurannya tidak ikut tombol Font */
+#zoomable-tables{--section-scale:1!important}
 th{font-size:min(var(--table-th-font-size),18px);padding-left:4px;padding-right:4px}
-.clock-icon{width:20px;height:20px}
+#zoomable-tables .clock-icon{width:20px;height:20px}
 td:has(.time-wrapper){padding-left:4px;padding-right:4px}
 </style>
 </head>

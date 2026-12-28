@@ -140,7 +140,15 @@ input,select,textarea{font-size:16px!important}
 td{font-size:min(var(--table-font-size),25px)}
 .highlight-batal-text{font-size:inherit}
 /* semua logo maskapai memakai kotak yang sama */
-td .td-logo{width:min(calc(var(--table-logo-size) * 3.4),100%);height:var(--table-logo-size);object-fit:contain}
+td .td-logo{width:min(calc(var(--table-logo-size) * 3.4),120px,100%);height:min(var(--table-logo-size),35px);object-fit:contain}
+/* judul bagian dan ikon pesawat sebanding dengan huruf tabel, tidak ikut tombol Font */
+.title-box span{font-size:25px}
+.title-box{height:60px}
+.icon-box{width:72px;height:80px;margin-bottom:-20px;padding-bottom:20px}
+.icon-box svg{width:36px;height:36px}
+.arrows-pattern svg{width:24px;height:24px}
+th{font-size:min(var(--table-th-font-size),18px);padding-left:4px;padding-right:4px}
+.clock-icon{width:20px;height:20px}
 td:has(.time-wrapper){padding-left:4px;padding-right:4px}
 </style>
 </head>
